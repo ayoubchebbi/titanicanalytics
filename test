@@ -1,1 +1,30 @@
-RecalculateOverdueServiceApp_Test_BA,EmailSignedServiceReports_BAS_Test,ServiceAppointmentBundlingControllerTest,AccurateNotificationCalculatorTest,ServiceAppointmentsNotificationBatchTest
+Id recordTypeId = Schema.SObjectType.FSCO_WarehouseAssignment__c.getRecordTypeInfosByDeveloperName().get('FSCO_DeliveryMode').getRecordTypeId();
+
+List<FSCO_WarehouseAssignment__c> deliveryModes = new List<FSCO_WarehouseAssignment__c>{
+    new FSCO_WarehouseAssignment__c(FSCO_ChannelType__c = '006', FSFR_ChannelType__c = '006', FSFR_TransitType__c = null,  FSFR_DefaultMode__c = '113', FSFR_EligibleModes__c = '113;114;103', FSFR_IsPickUpLocation__c = false, FSFR_BusinessProcess__c = '001'),
+    new FSCO_WarehouseAssignment__c(FSCO_ChannelType__c = '001', FSFR_ChannelType__c = '001', FSFR_TransitType__c = '001', FSFR_DefaultMode__c = '110', FSFR_EligibleModes__c = '110',         FSFR_IsPickUpLocation__c = false, FSFR_BusinessProcess__c = '001'),
+    new FSCO_WarehouseAssignment__c(FSCO_ChannelType__c = '006', FSFR_ChannelType__c = '006', FSFR_TransitType__c = null,  FSFR_DefaultMode__c = '108', FSFR_EligibleModes__c = '108;109',     FSFR_IsPickUpLocation__c = true,  FSFR_BusinessProcess__c = '001'),
+    new FSCO_WarehouseAssignment__c(FSCO_ChannelType__c = '001', FSFR_ChannelType__c = '001', FSFR_TransitType__c = '002', FSFR_DefaultMode__c = '108', FSFR_EligibleModes__c = '108;109',     FSFR_IsPickUpLocation__c = true,  FSFR_BusinessProcess__c = '001'),
+    new FSCO_WarehouseAssignment__c(FSCO_ChannelType__c = '001', FSFR_ChannelType__c = '001', FSFR_TransitType__c = '002', FSFR_DefaultMode__c = '108', FSFR_EligibleModes__c = '108;109',     FSFR_IsPickUpLocation__c = false, FSFR_BusinessProcess__c = '001'),
+    new FSCO_WarehouseAssignment__c(FSCO_ChannelType__c = '006', FSFR_ChannelType__c = '006', FSFR_TransitType__c = null,  FSFR_DefaultMode__c = '110', FSFR_EligibleModes__c = '110;112;008', FSFR_IsPickUpLocation__c = false, FSFR_BusinessProcess__c = '002'),
+    new FSCO_WarehouseAssignment__c(FSCO_ChannelType__c = '001', FSFR_ChannelType__c = '001', FSFR_TransitType__c = '001', FSFR_DefaultMode__c = '110', FSFR_EligibleModes__c = '110;112;008', FSFR_IsPickUpLocation__c = false, FSFR_BusinessProcess__c = '002'),
+    new FSCO_WarehouseAssignment__c(FSCO_ChannelType__c = '001', FSFR_ChannelType__c = '001', FSFR_TransitType__c = '002', FSFR_DefaultMode__c = '110', FSFR_EligibleModes__c = '110;112;008', FSFR_IsPickUpLocation__c = false, FSFR_BusinessProcess__c = '002')
+};
+
+for(FSCO_WarehouseAssignment__c deliveryMode : deliveryModes) {
+    deliveryMode.RecordTypeId = recordTypeId;
+    deliveryMode.CurrencyIsoCode = 'EUR';
+    deliveryMode.TEKCO_Country__c = 'FRA';
+    deliveryMode.TEKCO_Brand__c = 'FR_VIT';
+    deliveryMode.FSCO_IsActive__c = true;
+    deliveryMode.FSCO_Emergency__c = false;
+}
+
+List<Database.SaveResult> results = Database.insert(deliveryModes, false);
+for(Integer i = 0; i < results.size(); i++) {
+    if(results[i].isSuccess()) {
+        System.debug('OK ' + results[i].getId());
+    } else {
+        System.debug('KO ' + i + ' ' + results[i].getErrors());
+    }
+}
