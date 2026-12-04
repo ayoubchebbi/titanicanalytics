@@ -1,30 +1,188 @@
-Id recordTypeId = Schema.SObjectType.FSCO_WarehouseAssignment__c.getRecordTypeInfosByDeveloperName().get('FSCO_DeliveryMode').getRecordTypeId();
+String username = 'fsresource1-sc@airliquide.com.emea.' + UserInfo.getUserName().substringAfterLast('.');
+String email = 'ayoub.chebbi-sc@airliquide.com';
+String lastName = 'AUT-Seed-Resource1';
+String alias = 'fsres1';
+String resourceName = 'AUT-Seed Technician 1';
+String vehicleName = 'W-AUTSEED-1';
+String warehouseName = 'AUT-Seed Warehouse Vienna Location';
 
-List<FSCO_WarehouseAssignment__c> deliveryModes = new List<FSCO_WarehouseAssignment__c>{
-    new FSCO_WarehouseAssignment__c(FSCO_ChannelType__c = '006', FSFR_ChannelType__c = '006', FSFR_TransitType__c = null,  FSFR_DefaultMode__c = '113', FSFR_EligibleModes__c = '113;114;103', FSFR_IsPickUpLocation__c = false, FSFR_BusinessProcess__c = '001'),
-    new FSCO_WarehouseAssignment__c(FSCO_ChannelType__c = '001', FSFR_ChannelType__c = '001', FSFR_TransitType__c = '001', FSFR_DefaultMode__c = '110', FSFR_EligibleModes__c = '110',         FSFR_IsPickUpLocation__c = false, FSFR_BusinessProcess__c = '001'),
-    new FSCO_WarehouseAssignment__c(FSCO_ChannelType__c = '006', FSFR_ChannelType__c = '006', FSFR_TransitType__c = null,  FSFR_DefaultMode__c = '108', FSFR_EligibleModes__c = '108;109',     FSFR_IsPickUpLocation__c = true,  FSFR_BusinessProcess__c = '001'),
-    new FSCO_WarehouseAssignment__c(FSCO_ChannelType__c = '001', FSFR_ChannelType__c = '001', FSFR_TransitType__c = '002', FSFR_DefaultMode__c = '108', FSFR_EligibleModes__c = '108;109',     FSFR_IsPickUpLocation__c = true,  FSFR_BusinessProcess__c = '001'),
-    new FSCO_WarehouseAssignment__c(FSCO_ChannelType__c = '001', FSFR_ChannelType__c = '001', FSFR_TransitType__c = '002', FSFR_DefaultMode__c = '108', FSFR_EligibleModes__c = '108;109',     FSFR_IsPickUpLocation__c = false, FSFR_BusinessProcess__c = '001'),
-    new FSCO_WarehouseAssignment__c(FSCO_ChannelType__c = '006', FSFR_ChannelType__c = '006', FSFR_TransitType__c = null,  FSFR_DefaultMode__c = '110', FSFR_EligibleModes__c = '110;112;008', FSFR_IsPickUpLocation__c = false, FSFR_BusinessProcess__c = '002'),
-    new FSCO_WarehouseAssignment__c(FSCO_ChannelType__c = '001', FSFR_ChannelType__c = '001', FSFR_TransitType__c = '001', FSFR_DefaultMode__c = '110', FSFR_EligibleModes__c = '110;112;008', FSFR_IsPickUpLocation__c = false, FSFR_BusinessProcess__c = '002'),
-    new FSCO_WarehouseAssignment__c(FSCO_ChannelType__c = '001', FSFR_ChannelType__c = '001', FSFR_TransitType__c = '002', FSFR_DefaultMode__c = '110', FSFR_EligibleModes__c = '110;112;008', FSFR_IsPickUpLocation__c = false, FSFR_BusinessProcess__c = '002')
-};
+List<User> existingUsers = [SELECT Id FROM User WHERE Username = :username LIMIT 1];
 
-for(FSCO_WarehouseAssignment__c deliveryMode : deliveryModes) {
-    deliveryMode.RecordTypeId = recordTypeId;
-    deliveryMode.CurrencyIsoCode = 'EUR';
-    deliveryMode.TEKCO_Country__c = 'FRA';
-    deliveryMode.TEKCO_Brand__c = 'FR_VIT';
-    deliveryMode.FSCO_IsActive__c = true;
-    deliveryMode.FSCO_Emergency__c = false;
-}
+if(existingUsers.isEmpty()) {
+    User resourceUser = new User(
+        Username = username,
+        Email = email,
+        FirstName = 'Field',
+        LastName = lastName,
+        Alias = alias,
+        ProfileId = [SELECT Id FROM Profile WHERE Name = 'Austria Minimum Access' LIMIT 1].Id,
+        UserRoleId = [SELECT Id FROM UserRole WHERE DeveloperName = 'FSAT_Austria_FieldServiceAgent' LIMIT 1].Id,
+        TimeZoneSidKey = 'Europe/Vienna',
+        LocaleSidKey = 'fr_FR_EURO',
+        LanguageLocaleKey = 'en_US',
+        EmailEncodingKey = 'ISO-8859-1',
+        DefaultCurrencyIsoCode = 'EUR',
+        TEKCO_Country__c = 'AUT',
+        TEKCO_Brand__c = 'AT_VIT',
+        TEKCO_PersonaPermissionGroup__c = '294',
+        TEKCO_MFAPortalUsers__c = '001'
+    );
+    insert resourceUser;
 
-List<Database.SaveResult> results = Database.insert(deliveryModes, false);
-for(Integer i = 0; i < results.size(); i++) {
-    if(results[i].isSuccess()) {
-        System.debug('OK ' + results[i].getId());
-    } else {
-        System.debug('KO ' + i + ' ' + results[i].getErrors());
+    List<PermissionSetLicenseAssign> licenses = new List<PermissionSetLicenseAssign>();
+    for(PermissionSetLicense license : [SELECT Id FROM PermissionSetLicense WHERE DeveloperName IN ('FieldServiceSchedulingPsl', 'FieldServiceMobilePsl')]) {
+        licenses.add(new PermissionSetLicenseAssign(AssigneeId = resourceUser.Id, PermissionSetLicenseId = license.Id));
     }
+    Database.insert(licenses, false);
+
+    Database.insert(new List<PermissionSetAssignment>{
+        new PermissionSetAssignment(AssigneeId = resourceUser.Id, PermissionSetGroupId = [SELECT Id FROM PermissionSetGroup WHERE DeveloperName = 'FSAT_FieldServiceAgent' LIMIT 1].Id),
+        new PermissionSetAssignment(AssigneeId = resourceUser.Id, PermissionSetId = [SELECT Id FROM PermissionSet WHERE Name = 'FSAPP_AccessConsole' LIMIT 1].Id)
+    }, false);
+
+    System.debug('STEP 1 OK - USER ' + resourceUser.Id + ' ' + username + ' - RUN THIS SCRIPT AGAIN FOR STEP 2');
+} else if(![SELECT Id FROM ServiceResource WHERE RelatedRecordId = :existingUsers[0].Id LIMIT 1].isEmpty()) {
+    System.debug('ALREADY DONE - USER AND SERVICE RESOURCE EXIST');
+} else {
+    Id userId = existingUsers[0].Id;
+
+    List<List<Object>> territoryDefinitions = new List<List<Object>>{
+        new List<Object>{ 'AUT-Seed Austria Territory', 'AUT-Seed Operating Hours', 'Lagerstrasse 1', 'Vienna', '1010', 48.20094, 16.37969, 'P' },
+        new List<Object>{ 'AUT-Seed Graz Territory', 'AUT-Seed Graz Operating Hours', 'Sporgasse 3', 'Graz', '8010', 47.07176, 15.438, 'S' }
+    };
+
+    Set<String> territoryNames = new Set<String>();
+    Set<String> operatingHoursNames = new Set<String>();
+    for(List<Object> definition : territoryDefinitions) {
+        territoryNames.add((String) definition[0]);
+        operatingHoursNames.add((String) definition[1]);
+    }
+
+    Map<String, OperatingHours> operatingHoursByName = new Map<String, OperatingHours>();
+    for(OperatingHours hours : [SELECT Id, Name FROM OperatingHours WHERE Name IN :operatingHoursNames]) {
+        operatingHoursByName.put(hours.Name, hours);
+    }
+    List<OperatingHours> newOperatingHours = new List<OperatingHours>();
+    for(String name : operatingHoursNames) {
+        if(!operatingHoursByName.containsKey(name)) {
+            OperatingHours hours = new OperatingHours(Name = name, TimeZone = 'Europe/Vienna');
+            operatingHoursByName.put(name, hours);
+            newOperatingHours.add(hours);
+        }
+    }
+    insert newOperatingHours;
+
+    List<TimeSlot> timeSlots = new List<TimeSlot>();
+    for(OperatingHours hours : newOperatingHours) {
+        for(String day : new List<String>{ 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday' }) {
+            timeSlots.add(new TimeSlot(OperatingHoursId = hours.Id, DayOfWeek = day, StartTime = Time.newInstance(8, 0, 0, 0), EndTime = Time.newInstance(12, 0, 0, 0), Type = 'Normal'));
+            timeSlots.add(new TimeSlot(OperatingHoursId = hours.Id, DayOfWeek = day, StartTime = Time.newInstance(13, 0, 0, 0), EndTime = Time.newInstance(18, 0, 0, 0), Type = 'Normal'));
+        }
+        timeSlots.add(new TimeSlot(OperatingHoursId = hours.Id, DayOfWeek = 'Saturday', StartTime = Time.newInstance(8, 0, 0, 0), EndTime = Time.newInstance(12, 30, 0, 0), Type = 'Normal'));
+    }
+    insert timeSlots;
+
+    Map<String, ServiceTerritory> territoryByName = new Map<String, ServiceTerritory>();
+    for(ServiceTerritory territory : [SELECT Id, Name FROM ServiceTerritory WHERE Name IN :territoryNames]) {
+        territoryByName.put(territory.Name, territory);
+    }
+    List<ServiceTerritory> newTerritories = new List<ServiceTerritory>();
+    for(List<Object> definition : territoryDefinitions) {
+        String name = (String) definition[0];
+        if(!territoryByName.containsKey(name)) {
+            ServiceTerritory territory = new ServiceTerritory(
+                Name = name,
+                IsActive = true,
+                WKFCO_Type__c = '001',
+                OperatingHoursId = operatingHoursByName.get((String) definition[1]).Id,
+                Street = (String) definition[2],
+                City = (String) definition[3],
+                PostalCode = (String) definition[4],
+                Country = 'Austria',
+                Latitude = (Decimal) definition[5],
+                Longitude = (Decimal) definition[6],
+                TEKCO_Country__c = 'AUT',
+                TEKCO_Brand__c = 'AT_VIT',
+                CurrencyIsoCode = 'EUR'
+            );
+            territoryByName.put(name, territory);
+            newTerritories.add(territory);
+        }
+    }
+    insert newTerritories;
+
+    Map<String, Schema.Location> locationByName = new Map<String, Schema.Location>();
+    for(Schema.Location location : [SELECT Id, Name FROM Location WHERE Name IN (:warehouseName, :vehicleName)]) {
+        locationByName.put(location.Name, location);
+    }
+    List<Schema.Location> newLocations = new List<Schema.Location>();
+    if(!locationByName.containsKey(warehouseName)) {
+        locationByName.put(warehouseName, new Schema.Location(Name = warehouseName, RecordTypeId = Schema.SObjectType.Location.getRecordTypeInfosByDeveloperName().get('FLMCO_LOCGeneral').getRecordTypeId(), LocationType = '003', IsInventoryLocation = true, IsMobile = false, TEKCO_Country__c = 'AUT', TEKCO_Brand__c = 'AT_VIT', CurrencyIsoCode = 'EUR'));
+        newLocations.add(locationByName.get(warehouseName));
+    }
+    if(!locationByName.containsKey(vehicleName)) {
+        locationByName.put(vehicleName, new Schema.Location(Name = vehicleName, RecordTypeId = Schema.SObjectType.Location.getRecordTypeInfosByDeveloperName().get('FLMCO_LOCVehicleLocation').getRecordTypeId(), LocationType = '004', IsInventoryLocation = true, IsMobile = true, TEKCO_Country__c = 'AUT', TEKCO_Brand__c = 'AT_VIT', CurrencyIsoCode = 'EUR'));
+        newLocations.add(locationByName.get(vehicleName));
+    }
+    insert newLocations;
+
+    ServiceResource resource = new ServiceResource(
+        Name = resourceName,
+        RelatedRecordId = userId,
+        ResourceType = 'T',
+        IsActive = true,
+        IsOptimizationCapable = false,
+        LocationId = locationByName.get(vehicleName).Id,
+        WOMIT_WarehouseLocation__c = locationByName.get(warehouseName).Id,
+        WOMIT_WarehouseCheck__c = false,
+        TEKCO_Country__c = 'AUT',
+        TEKCO_Brand__c = 'AT_VIT',
+        WKFCO_Type__c = '002',
+        FLMCO_AllowToChangeVehicle__c = false,
+        FLMCO_MeansOfTransportation__c = '001',
+        FSCIT_OnDuty__c = false,
+        TEKCO_Type_Service_Resource__c = '001',
+        CurrencyIsoCode = 'EUR',
+        FSCO_AccessFeatures__c = 'FSAPP_AllowMultiScan;FSAPP_AllowServiceContractTypeNotRespected;FSAPP_AllowWrongProduct;FSAPP_AllowWrongSerialNumber;FSAPP_CreateCaseItaly;FSAPP_CreateCaseRelatedWo;FSAPP_CreateGlobalCase;FSAPP_CreateWoForSalesRep;FSAPP_CreateWorkOrder;FSAPP_DeliveryAllowAssetNotInVehicle;FSAPP_DisplayDangerousGoodInformation;FSAPP_ExchangeableProduct;FSAPP_MassWoliExecution;FSAPP_Odometer;FSAPP_PreferencePrescriber;FSAPP_RequiredProducts;FSAPP_ShowInventorySummary;FSAPP_TourSummary;FSAPP_UseAssetNotRecognized;FSAPP_UseProductItem;FSAPP_UseServiceReportLineItem;FSAPP_VehicleManager;FSAPP_VehicleQuestionnaire;FSAPP_VehicleStock;FSAPP_WithdrawAllowAssetNotAtHome;FSAPP_SignQuestionnaireWoli;FSAPP_RejectSaBeforeAcceptPRA;FSAPP_ModifyPatientData;FSAPP_AllowCreateTask;FSAPP_AllowCreateWoli;FSAPP_AllowResetWoliExecution;FSAPP_UseFreeText;FSAPP_SignatureMandatory;FSAPP_AllowCancelWoli;FSAPP_AllowSeePreviousSA;FSAPP_ModifyPatientDetailsAddress;FSAPP_HardNotification;FSAPP_RegisterStartEndTime;FSAPP_AllowDeliveryProductFromBox;FSAPP_UnloadVehicle;FSAPP_BlockCLosingWthNewWOLI;FSAPP_AllowO2RefillQuestionnaire;FSAPP_AllowEditRelatedContacts;FSAPP_TransferOrder;FSAPP_TaskManager;FSAPP_CreatePrescriberCase;FSAPP_CreateGlobalTask;FSAPP_SaveDraftQuestionnaire;FSAPP_TakePhotoInQuestionnaire;FSAPP_ConsentStatus;FSAPP_ScanAccess;FSFR_AllowSendApproachSMS;FSAPP_AllowUDISCAN;FSAPP_AccessDocumentManagement;FSAPP_AllowWithdrawReason;FSAPP_EnableSNValidation;FSAPP_AllowAutoReplaceProduct;FSAPP_AllowBypassMandatoryWOLI;FSAPP_MachineSettings',
+        FSCO_RestrictionFeatures__c = 'FSAPP_VehicleManager'
+    );
+    insert resource;
+
+    List<ServiceTerritoryMember> members = new List<ServiceTerritoryMember>();
+    for(List<Object> definition : territoryDefinitions) {
+        members.add(new ServiceTerritoryMember(
+            ServiceResourceId = resource.Id,
+            ServiceTerritoryId = territoryByName.get((String) definition[0]).Id,
+            TerritoryType = (String) definition[7],
+            EffectiveStartDate = Datetime.now().addDays(-1)
+        ));
+    }
+    insert members;
+
+    FLMCO_Vehicle__c vehicle = new FLMCO_Vehicle__c(
+        Name = vehicleName,
+        RecordTypeId = Schema.SObjectType.FLMCO_Vehicle__c.getRecordTypeInfosByDeveloperName().get('FLMCO_StandardVehicle').getRecordTypeId(),
+        FLMCO_Active__c = true,
+        FLMCO_Branch__c = territoryByName.get((String) territoryDefinitions[0][0]).Id,
+        FLMCO_OdometerReadingTrackingMode__c = '001',
+        FLMCO_SharedVehicle__c = false,
+        FLMCO_ServiceResource__c = resource.Id,
+        FLMCO_Location__c = locationByName.get(vehicleName).Id,
+        FLMCO_Model__c = 'VW Transporter T6.1 2022',
+        TEKCO_Country__c = 'AUT',
+        TEKCO_Brand__c = 'AT_VIT',
+        CurrencyIsoCode = 'EUR'
+    );
+    insert vehicle;
+
+    update new ServiceResource(Id = resource.Id, FLMCO_Vehicle__c = vehicle.Id);
+
+    Database.SaveResult shareResult = Database.insert(new ServiceResourceShare(ParentId = resource.Id, UserOrGroupId = userId, AccessLevel = 'Edit', RowCause = 'Manual'), false);
+
+    System.debug('SERVICE RESOURCE ' + resource.Id);
+    System.debug('VEHICLE ' + vehicle.Id);
+    System.debug('LOCATIONS ' + locationByName.values());
+    System.debug('TERRITORIES ' + territoryByName.values());
+    System.debug('SHARE ' + (shareResult.isSuccess() ? 'OK' : String.valueOf(shareResult.getErrors())));
+    System.debug('STEP 2 OK');
 }
