@@ -1,24 +1,78 @@
-List<WorkOrder> wos = [
-    SELECT Id, ParentWorkOrder.WOMCO_Address__c
-    FROM WorkOrder
-    WHERE ParentWorkOrderId != null
-      AND TEKCO_Country__c = 'AUT'
-      AND TEKCO_Brand__c = 'AT_VIT'
-      AND WOMCO_Address__c = null
-      AND ParentWorkOrder.WOMCO_Address__c != null
-];
+Boolean dryRun = true;
+Integer maxRecords = 2000;
+Id fromId = null;
 
-for (WorkOrder wo : wos) {
-    wo.WOMCO_Address__c = wo.ParentWorkOrder.WOMCO_Address__c;
+List<WorkOrderLineItem> childLineItems = fromId == null
+    ? [SELECT Id, WorkOrder.ParentWorkOrderId, WOMCO_ActionType__c, PASCO_Product__c, AssetId, WOMCO_ActionTemplate__c, CPMCO_SCProductTherapyJunction__c, WOMCO_ProductPack__c
+       FROM WorkOrderLineItem
+       WHERE WorkOrder.ParentWorkOrderId != null AND (CPMCO_SCProductTherapyJunction__c = null OR WOMCO_ProductPack__c = null)
+       ORDER BY Id LIMIT :maxRecords]
+    : [SELECT Id, WorkOrder.ParentWorkOrderId, WOMCO_ActionType__c, PASCO_Product__c, AssetId, WOMCO_ActionTemplate__c, CPMCO_SCProductTherapyJunction__c, WOMCO_ProductPack__c
+       FROM WorkOrderLineItem
+       WHERE WorkOrder.ParentWorkOrderId != null AND (CPMCO_SCProductTherapyJunction__c = null OR WOMCO_ProductPack__c = null) AND Id > :fromId
+       ORDER BY Id LIMIT :maxRecords];
+
+Set<Id> parentWorkOrderIds = new Set<Id>();
+for(WorkOrderLineItem childLineItem : childLineItems) {
+    parentWorkOrderIds.add(childLineItem.WorkOrder.ParentWorkOrderId);
 }
 
-Database.SaveResult[] results = Database.update(wos, false);
-Integer ok = 0;
-for (Integer i = 0; i < results.size(); i++) {
-    if (results[i].isSuccess()) {
-        ok++;
-    } else {
-        System.debug('Erreur ' + wos[i].Id + ' : ' + results[i].getErrors()[0].getMessage());
+Map<String, WorkOrderLineItem> parentLineItemByKey = new Map<String, WorkOrderLineItem>();
+for(WorkOrderLineItem parentLineItem : [
+    SELECT Id, WorkOrderId, WOMCO_ActionType__c, PASCO_Product__c, AssetId, WOMCO_ActionTemplate__c, CPMCO_SCProductTherapyJunction__c, WOMCO_ProductPack__c
+    FROM WorkOrderLineItem
+    WHERE WorkOrderId IN :parentWorkOrderIds AND (CPMCO_SCProductTherapyJunction__c != null OR WOMCO_ProductPack__c != null)
+    ORDER BY CreatedDate ASC
+]) {
+    String key = parentLineItem.WorkOrderId + '|' + parentLineItem.WOMCO_ActionType__c + '|' + parentLineItem.PASCO_Product__c + '|' + parentLineItem.AssetId + '|' + parentLineItem.WOMCO_ActionTemplate__c;
+    if(!parentLineItemByKey.containsKey(key)) {
+        parentLineItemByKey.put(key, parentLineItem);
     }
 }
-System.debug(ok + ' / ' + wos.size() + ' WorkOrders mis à jour');
+
+List<WorkOrderLineItem> lineItemsToUpdate = new List<WorkOrderLineItem>();
+for(WorkOrderLineItem childLineItem : childLineItems) {
+    String key = childLineItem.WorkOrder.ParentWorkOrderId + '|' + childLineItem.WOMCO_ActionType__c + '|' + childLineItem.PASCO_Product__c + '|' + childLineItem.AssetId + '|' + childLineItem.WOMCO_ActionTemplate__c;
+    WorkOrderLineItem parentLineItem = parentLineItemByKey.get(key);
+    if(parentLineItem == null) {
+        continue;
+    }
+    WorkOrderLineItem lineItem = new WorkOrderLineItem(Id = childLineItem.Id);
+    Boolean changed = false;
+    if(childLineItem.CPMCO_SCProductTherapyJunction__c == null && parentLineItem.CPMCO_SCProductTherapyJunction__c != null) {
+        lineItem.CPMCO_SCProductTherapyJunction__c = parentLineItem.CPMCO_SCProductTherapyJunction__c;
+        changed = true;
+    }
+    if(childLineItem.WOMCO_ProductPack__c == null && parentLineItem.WOMCO_ProductPack__c != null) {
+        lineItem.WOMCO_ProductPack__c = parentLineItem.WOMCO_ProductPack__c;
+        changed = true;
+    }
+    if(changed) {
+        lineItemsToUpdate.add(lineItem);
+    }
+}
+
+System.debug('CHILD WOLI WITH EMPTY FIELDS ' + childLineItems.size());
+System.debug('WOLI TO UPDATE ' + lineItemsToUpdate.size());
+for(WorkOrderLineItem lineItem : lineItemsToUpdate) {
+    System.debug('WOLI ' + lineItem.Id + ' SCProductTherapy=' + lineItem.CPMCO_SCProductTherapyJunction__c + ' ProductPack=' + lineItem.WOMCO_ProductPack__c);
+}
+
+if(!dryRun && !lineItemsToUpdate.isEmpty()) {
+    TriggerHandler.enableBypass();
+    List<Database.SaveResult> results = Database.update(lineItemsToUpdate, false);
+    TriggerHandler.disableBypass();
+    Integer success = 0;
+    for(Integer i = 0; i < results.size(); i++) {
+        if(results[i].isSuccess()) {
+            success++;
+        } else {
+            System.debug('ERROR ' + lineItemsToUpdate[i].Id + ' ' + results[i].getErrors());
+        }
+    }
+    System.debug('UPDATED ' + success);
+}
+
+if(!childLineItems.isEmpty()) {
+    System.debug('NEXT fromId = \'' + childLineItems[childLineItems.size() - 1].Id + '\'');
+}
