@@ -1,16 +1,13 @@
 Boolean dryRun = true;
 Integer maxRecords = 2000;
-Id fromId = null;
+String country = 'AUT';
 
-List<WorkOrderLineItem> childLineItems = fromId == null
-    ? [SELECT Id, WorkOrder.ParentWorkOrderId, WOMCO_ActionType__c, PASCO_Product__c, AssetId, WOMCO_ActionTemplate__c, CPMCO_SCProductTherapyJunction__c, WOMCO_ProductPack__c
-       FROM WorkOrderLineItem
-       WHERE WorkOrder.ParentWorkOrderId != null AND (CPMCO_SCProductTherapyJunction__c = null OR WOMCO_ProductPack__c = null)
-       ORDER BY Id LIMIT :maxRecords]
-    : [SELECT Id, WorkOrder.ParentWorkOrderId, WOMCO_ActionType__c, PASCO_Product__c, AssetId, WOMCO_ActionTemplate__c, CPMCO_SCProductTherapyJunction__c, WOMCO_ProductPack__c
-       FROM WorkOrderLineItem
-       WHERE WorkOrder.ParentWorkOrderId != null AND (CPMCO_SCProductTherapyJunction__c = null OR WOMCO_ProductPack__c = null) AND Id > :fromId
-       ORDER BY Id LIMIT :maxRecords];
+List<WorkOrderLineItem> childLineItems = [
+    SELECT Id, WorkOrder.ParentWorkOrderId, WOMCO_ActionType__c, PASCO_Product__c, AssetId, WOMCO_ActionTemplate__c, CPMCO_SCProductTherapyJunction__c, WOMCO_ProductPack__c
+    FROM WorkOrderLineItem
+    WHERE WorkOrder.TEKCO_Country__c = :country AND WorkOrder.ParentWorkOrderId != null AND (CPMCO_SCProductTherapyJunction__c = null OR WOMCO_ProductPack__c = null)
+    ORDER BY Id LIMIT :maxRecords
+];
 
 Set<Id> parentWorkOrderIds = new Set<Id>();
 for(WorkOrderLineItem childLineItem : childLineItems) {
@@ -71,8 +68,4 @@ if(!dryRun && !lineItemsToUpdate.isEmpty()) {
         }
     }
     System.debug('UPDATED ' + success);
-}
-
-if(!childLineItems.isEmpty()) {
-    System.debug('NEXT fromId = \'' + childLineItems[childLineItems.size() - 1].Id + '\'');
 }
