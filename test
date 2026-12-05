@@ -56,20 +56,33 @@
     List<OperatingHours> newOperatingHours = new List<OperatingHours>();
     for(String name : operatingHoursNames) {
         if(!existingNames.contains(name)) {
-            newOperatingHours.add(new OperatingHours(Name = name, TimeZone = 'Europe/Vienna'));
+            newOperatingHours.add(new OperatingHours(Name = name, TimeZone = 'Europe/Vienna', TEKCO_Country__c = 'AUT', TEKCO_Brand__c = 'AT_VIT', CurrencyIsoCode = 'EUR'));
         }
     }
-    insert newOperatingHours;
+    List<Database.SaveResult> hoursResults = Database.insert(newOperatingHours, false);
+    List<OperatingHours> createdOperatingHours = new List<OperatingHours>();
+    for(Integer i = 0; i < hoursResults.size(); i++) {
+        if(hoursResults[i].isSuccess()) {
+            createdOperatingHours.add(newOperatingHours[i]);
+        } else {
+            System.debug('OPERATING HOURS ERROR ' + newOperatingHours[i].Name + ' ' + hoursResults[i].getErrors());
+        }
+    }
 
     List<TimeSlot> timeSlots = new List<TimeSlot>();
-    for(OperatingHours hours : newOperatingHours) {
+    for(OperatingHours hours : createdOperatingHours) {
         for(String day : new List<String>{ 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday' }) {
             timeSlots.add(new TimeSlot(OperatingHoursId = hours.Id, DayOfWeek = day, StartTime = Time.newInstance(8, 0, 0, 0), EndTime = Time.newInstance(12, 0, 0, 0), Type = 'Normal'));
             timeSlots.add(new TimeSlot(OperatingHoursId = hours.Id, DayOfWeek = day, StartTime = Time.newInstance(13, 0, 0, 0), EndTime = Time.newInstance(18, 0, 0, 0), Type = 'Normal'));
         }
         timeSlots.add(new TimeSlot(OperatingHoursId = hours.Id, DayOfWeek = 'Saturday', StartTime = Time.newInstance(8, 0, 0, 0), EndTime = Time.newInstance(12, 30, 0, 0), Type = 'Normal'));
     }
-    insert timeSlots;
+    List<Database.SaveResult> slotResults = Database.insert(timeSlots, false);
+    for(Integer i = 0; i < slotResults.size(); i++) {
+        if(!slotResults[i].isSuccess()) {
+            System.debug('TIME SLOT ERROR ' + timeSlots[i].DayOfWeek + ' ' + slotResults[i].getErrors());
+        }
+    }
 
     System.debug('OPERATING HOURS ' + [SELECT Id, Name, (SELECT Id FROM TimeSlots) FROM OperatingHours WHERE Name IN :operatingHoursNames]);
 }
@@ -118,7 +131,13 @@
             ));
         }
     }
-    insert newTerritories;
+    System.debug('OPERATING HOURS FOUND ' + operatingHoursIdByName);
+    List<Database.SaveResult> territoryResults = Database.insert(newTerritories, false);
+    for(Integer i = 0; i < territoryResults.size(); i++) {
+        if(!territoryResults[i].isSuccess()) {
+            System.debug('TERRITORY ERROR ' + newTerritories[i].Name + ' ' + territoryResults[i].getErrors());
+        }
+    }
 
     System.debug('TERRITORIES ' + [SELECT Id, Name, OperatingHoursId FROM ServiceTerritory WHERE Name IN :territoryNames]);
 }
@@ -133,14 +152,31 @@
         existingNames.add(location.Name);
     }
 
+    Id generalRecordTypeId;
+    Id vehicleRecordTypeId;
+    for(RecordType recordType : [SELECT Id, DeveloperName, Name FROM RecordType WHERE SobjectType = 'Location' AND IsActive = true]) {
+        System.debug('LOCATION RECORD TYPE ' + recordType.DeveloperName + ' / ' + recordType.Name);
+        if(recordType.DeveloperName == 'FLMCO_LOCGeneral' || recordType.Name == 'General') {
+            generalRecordTypeId = recordType.Id;
+        }
+        if(recordType.DeveloperName == 'FLMCO_LOCVehicleLocation' || recordType.Name == 'Vehicle Location') {
+            vehicleRecordTypeId = recordType.Id;
+        }
+    }
+
     List<Schema.Location> newLocations = new List<Schema.Location>();
     if(!existingNames.contains(warehouseName)) {
-        newLocations.add(new Schema.Location(Name = warehouseName, RecordTypeId = Schema.SObjectType.Location.getRecordTypeInfosByDeveloperName().get('FLMCO_LOCGeneral').getRecordTypeId(), LocationType = '003', IsInventoryLocation = true, IsMobile = false, TEKCO_Country__c = 'AUT', TEKCO_Brand__c = 'AT_VIT', CurrencyIsoCode = 'EUR'));
+        newLocations.add(new Schema.Location(Name = warehouseName, RecordTypeId = generalRecordTypeId, LocationType = '003', IsInventoryLocation = true, IsMobile = false, TEKCO_Country__c = 'AUT', TEKCO_Brand__c = 'AT_VIT', CurrencyIsoCode = 'EUR'));
     }
     if(!existingNames.contains(vehicleName)) {
-        newLocations.add(new Schema.Location(Name = vehicleName, RecordTypeId = Schema.SObjectType.Location.getRecordTypeInfosByDeveloperName().get('FLMCO_LOCVehicleLocation').getRecordTypeId(), LocationType = '004', IsInventoryLocation = true, IsMobile = true, TEKCO_Country__c = 'AUT', TEKCO_Brand__c = 'AT_VIT', CurrencyIsoCode = 'EUR'));
+        newLocations.add(new Schema.Location(Name = vehicleName, RecordTypeId = vehicleRecordTypeId, LocationType = '004', IsInventoryLocation = true, IsMobile = true, TEKCO_Country__c = 'AUT', TEKCO_Brand__c = 'AT_VIT', CurrencyIsoCode = 'EUR'));
     }
-    insert newLocations;
+    List<Database.SaveResult> results = Database.insert(newLocations, false);
+    for(Integer i = 0; i < results.size(); i++) {
+        if(!results[i].isSuccess()) {
+            System.debug('LOCATION ERROR ' + newLocations[i].Name + ' ' + results[i].getErrors());
+        }
+    }
 
     System.debug('LOCATIONS ' + [SELECT Id, Name, RecordType.DeveloperName FROM Location WHERE Name IN (:warehouseName, :vehicleName)]);
 }
@@ -227,11 +263,20 @@
             FLMCO_ServiceResource__c = resourceId,
             FLMCO_Location__c = [SELECT Id FROM Location WHERE Name = :vehicleName LIMIT 1].Id,
             FLMCO_Model__c = 'VW Transporter T6.1 2022',
+            FLMCO_LOXCapacity__c = 35,
+            FSCCO_Quantity1__c = 0,
+            FSCCO_Quantity2__c = 0,
+            FSCCO_Quantity3__c = 0,
+            FLMCO_VolumeUnitCapacityWithdraw__c = 0,
             TEKCO_Country__c = 'AUT',
             TEKCO_Brand__c = 'AT_VIT',
             CurrencyIsoCode = 'EUR'
         );
-        insert vehicle;
+        Database.SaveResult result = Database.insert(vehicle, false);
+        if(!result.isSuccess()) {
+            System.debug('VEHICLE ERROR ' + result.getErrors());
+            return;
+        }
     } else {
         vehicle = existingVehicles[0];
     }
