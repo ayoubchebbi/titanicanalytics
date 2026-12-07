@@ -1,71 +1,43 @@
-Boolean dryRun = true;
-Integer maxRecords = 2000;
-String country = 'AUT';
+CXHHC-55104 – Recette Product Instance sur Asset
 
-List<WorkOrderLineItem> childLineItems = [
-    SELECT Id, WorkOrder.ParentWorkOrderId, WOMCO_ActionType__c, PASCO_Product__c, AssetId, WOMCO_ActionTemplate__c, CPMCO_SCProductTherapyJunction__c, WOMCO_ProductPack__c
-    FROM WorkOrderLineItem
-    WHERE WorkOrder.TEKCO_Country__c = :country AND WorkOrder.ParentWorkOrderId != null AND (CPMCO_SCProductTherapyJunction__c = null OR WOMCO_ProductPack__c = null)
-    ORDER BY Id LIMIT :maxRecords
-];
+MOBILE – connecté en AUT-Seed Technician 2, app FS Mobile synchronisée
+SA-2160788 / WO 02360548 (Maria AUT-Seed-Patient1), démarrer le SA puis :
 
-Set<Id> parentWorkOrderIds = new Set<Id>();
-for(WorkOrderLineItem childLineItem : childLineItems) {
-    parentWorkOrderIds.add(childLineItem.WorkOrder.ParentWorkOrderId);
-}
+T1 – WOLI 00000001 "T1 Deliver WITH PI" (POC)
+   Étapes : quantité 1 > Completed
+   Attendu : Asset POC créé, Product Instance = SCPT-21136
 
-Map<String, WorkOrderLineItem> parentLineItemByKey = new Map<String, WorkOrderLineItem>();
-for(WorkOrderLineItem parentLineItem : [
-    SELECT Id, WorkOrderId, WOMCO_ActionType__c, PASCO_Product__c, AssetId, WOMCO_ActionTemplate__c, CPMCO_SCProductTherapyJunction__c, WOMCO_ProductPack__c
-    FROM WorkOrderLineItem
-    WHERE WorkOrderId IN :parentWorkOrderIds AND (CPMCO_SCProductTherapyJunction__c != null OR WOMCO_ProductPack__c != null)
-    ORDER BY CreatedDate ASC
-]) {
-    String key = parentLineItem.WorkOrderId + '|' + parentLineItem.WOMCO_ActionType__c + '|' + parentLineItem.PASCO_Product__c + '|' + parentLineItem.AssetId + '|' + parentLineItem.WOMCO_ActionTemplate__c;
-    if(!parentLineItemByKey.containsKey(key)) {
-        parentLineItemByKey.put(key, parentLineItem);
-    }
-}
+T2 – WOLI 00000002 "T2 Deliver WITHOUT PI" (COX)
+   Étapes : quantité 1 > Completed
+   Attendu : Asset COX créé, Product Instance vide, aucune erreur
 
-List<WorkOrderLineItem> lineItemsToUpdate = new List<WorkOrderLineItem>();
-for(WorkOrderLineItem childLineItem : childLineItems) {
-    String key = childLineItem.WorkOrder.ParentWorkOrderId + '|' + childLineItem.WOMCO_ActionType__c + '|' + childLineItem.PASCO_Product__c + '|' + childLineItem.AssetId + '|' + childLineItem.WOMCO_ActionTemplate__c;
-    WorkOrderLineItem parentLineItem = parentLineItemByKey.get(key);
-    if(parentLineItem == null) {
-        continue;
-    }
-    WorkOrderLineItem lineItem = new WorkOrderLineItem(Id = childLineItem.Id);
-    Boolean changed = false;
-    if(childLineItem.CPMCO_SCProductTherapyJunction__c == null && parentLineItem.CPMCO_SCProductTherapyJunction__c != null) {
-        lineItem.CPMCO_SCProductTherapyJunction__c = parentLineItem.CPMCO_SCProductTherapyJunction__c;
-        changed = true;
-    }
-    if(childLineItem.WOMCO_ProductPack__c == null && parentLineItem.WOMCO_ProductPack__c != null) {
-        lineItem.WOMCO_ProductPack__c = parentLineItem.WOMCO_ProductPack__c;
-        changed = true;
-    }
-    if(changed) {
-        lineItemsToUpdate.add(lineItem);
-    }
-}
+T3 – WOLI 00000003 "T3 Withdraw WITH PI" (AUTOCPAP)
+   Étapes : scanner/saisir AUT-SEED-NOWOLI-SN-01 > valider
+   Attendu : Asset passé en Withdrawn, Product Instance = SCPT-21137
 
-System.debug('CHILD WOLI WITH EMPTY FIELDS ' + childLineItems.size());
-System.debug('WOLI TO UPDATE ' + lineItemsToUpdate.size());
-for(WorkOrderLineItem lineItem : lineItemsToUpdate) {
-    System.debug('WOLI ' + lineItem.Id + ' SCProductTherapy=' + lineItem.CPMCO_SCProductTherapyJunction__c + ' ProductPack=' + lineItem.WOMCO_ProductPack__c);
-}
+T4 – WOLI 00000004 "T4 Withdraw WITH PI" (AUTOCPAP)
+   Étapes : saisir le n° inconnu TEST55104UNK > valider
+   Attendu : nouvel Asset créé, Product Instance = SCPT-21137
 
-if(!dryRun && !lineItemsToUpdate.isEmpty()) {
-    TriggerHandler.enableBypass();
-    List<Database.SaveResult> results = Database.update(lineItemsToUpdate, false);
-    TriggerHandler.disableBypass();
-    Integer success = 0;
-    for(Integer i = 0; i < results.size(); i++) {
-        if(results[i].isSuccess()) {
-            success++;
-        } else {
-            System.debug('ERROR ' + lineItemsToUpdate[i].Id + ' ' + results[i].getErrors());
-        }
-    }
-    System.debug('UPDATED ' + success);
-}
+T5 – WOLI 00000005 "T5 Withdraw WITHOUT PI" (POC) – à faire après T1
+   Étapes : quantité 1 > valider
+   Attendu : l'Asset POC du T1 passe en Withdrawn, Product Instance reste SCPT-21136
+
+PAPER PROCESS – desktop, back-office
+WO 02360549 (Josef AUT-Seed-Patient2) > bouton Perform Intervention :
+
+T6 – WOLI 00000008 "T6 Paper Deliver WITH PI" (POC)
+   Étapes : quantité 1 > valider
+   Attendu : Asset POC créé, Product Instance = SCPT-21138
+
+T7 – WOLI 00000009 "T7 Paper Deliver WITHOUT PI" (COX)
+   Étapes : quantité 1 > valider
+   Attendu : Asset COX créé, Product Instance vide, aucune erreur
+
+T8 – WOLI 00000010 "T8 Paper Withdraw WITH PI" (AUTOCPAP)
+   Étapes : sélectionner AUT-SEED-PICK-SN-01 > valider
+   Attendu : Asset mis à jour, Product Instance = SCPT-21138
+
+CONTRÔLE FINAL
+T9 – Change of Plan sur la Therapy TR-388298, ligne SCPT-21138
+   Attendu : l'Asset POC créé au T6 est proposé au retrait
