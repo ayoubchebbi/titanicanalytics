@@ -1,1 +1,23 @@
+### Post-Deployment Step 1 – Update Public Group Members
 
+**Public Group:** `FSIE_CS_and_FSL_VitalaIRE`  
+**Group Label:** Ireland CS and FSL VitalAire
+
+**Steps to Perform:**
+
+1. Navigate to **Setup**.
+2. In the Quick Find search box, search for **Public Groups**.
+3. Select **Public Groups** under Users.
+4. Find and open the public group `FSIE_CS_and_FSL_VitalaIRE`.
+5. Click **Edit**.
+6. Under the **Search** section, select **Roles** from the dropdown list.
+7. Search for and add the following roles to the **Selected Members** section:
+   - EMEA Ireland – Director of Operations
+   - EMEA Ireland – Field Service
+   - EMEA Ireland – Field Service Agent
+8. Ensure that all existing members are preserved.
+9. Click **Save**.
+
+**Expected Result:**
+
+The three specified roles are successfully added to the `FSIE_CS_and_FSL_VitalaIRE` Public Group, while all existing members remain unchanged.
