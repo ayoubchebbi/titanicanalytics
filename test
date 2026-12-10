@@ -1,1 +1,70 @@
 
+// SA avec un crew assigné (AssignedResource sur une ServiceResource de type C)
+// mais dont TEKCO_ServiceResource__c pointe vers un technicien (type T).
+Integer daysBack = 365;
+Datetime since = Datetime.now().addDays(-daysBack);
+
+Map<Id, ServiceAppointment> suspects = new Map<Id, ServiceAppointment>([
+        SELECT Id, AppointmentNumber, Status, TEKCO_Country__c, IsBundle, IsBundleMember, FSCIT_RoutynSyncStatus__c,
+                TEKCO_ServiceResource__c, TEKCO_ServiceResource__r.Name, TEKCO_ServiceResource__r.TEKCO_Country__c
+        FROM ServiceAppointment
+        WHERE TEKCO_ServiceResource__r.ResourceType = 'T'
+        AND CreatedDate >= :since
+        AND Id IN (SELECT ServiceAppointmentId FROM AssignedResource WHERE ServiceResource.ResourceType = 'C')
+        LIMIT 5000
+]);
+
+Map<Id, List<AssignedResource>> arsBySa = new Map<Id, List<AssignedResource>>();
+for (AssignedResource ar : [
+        SELECT ServiceAppointmentId, ServiceResourceId, ServiceResource.Name, ServiceResource.ResourceType,
+                ServiceCrewId, CreatedDate, LastModifiedDate
+        FROM AssignedResource
+        WHERE ServiceAppointmentId IN :suspects.keySet()
+        ORDER BY CreatedDate
+]) {
+    if (!arsBySa.containsKey(ar.ServiceAppointmentId)) {
+        arsBySa.put(ar.ServiceAppointmentId, new List<AssignedResource>());
+    }
+    arsBySa.get(ar.ServiceAppointmentId).add(ar);
+}
+
+List<String> lines = new List<String>{'SA;Number;Country;Status;TEKCO_SR;TEKCO_SR_Name;TEKCO_SR_Country;Crew_SR;Cause'};
+for (ServiceAppointment sa : suspects.values()) {
+    AssignedResource crewAr;
+    AssignedResource techAr;
+    for (AssignedResource ar : arsBySa.get(sa.Id)) {
+        if (ar.ServiceResource.ResourceType == 'C') {
+            crewAr = ar;
+        } else if (ar.ServiceResourceId == sa.TEKCO_ServiceResource__c) {
+            techAr = ar;
+        }
+    }
+
+    String cause;
+    if (techAr == null) {
+        if (sa.IsBundleMember) {
+            cause = 'NO_TECH_AR_BUNDLE_MEMBER (recopie depuis le bundle)';
+        } else if (String.isNotBlank(sa.FSCIT_RoutynSyncStatus__c)) {
+            cause = 'NO_TECH_AR_ROUTYN (vehicule du technicien)';
+        } else {
+            cause = 'NO_TECH_AR_OTHER (Sales Rep Italie / mise a jour directe)';
+        }
+    } else if (sa.TEKCO_ServiceResource__r.TEKCO_Country__c == 'AUT') {
+        cause = 'AUT_TECH_IGNORED_BY_SYNC (valeur posee avant le correctif AUT ou par un autre processus)';
+    } else if (techAr.ServiceCrewId != null) {
+        cause = 'CREW_MEMBER_AUTO_FSL (membre ajoute par FSL a passe apres le crew)';
+    } else if (techAr.CreatedDate > crewAr.CreatedDate || techAr.LastModifiedDate > crewAr.LastModifiedDate) {
+        cause = 'TECH_ASSIGNED_AFTER_CREW (technicien assigne/reassigne apres le crew)';
+    } else {
+        cause = 'TECH_BEFORE_CREW_NOT_OVERWRITTEN (le crew n a pas ecrase la valeur)';
+    }
+
+    lines.add(String.join(new List<String>{
+            sa.Id, sa.AppointmentNumber, sa.TEKCO_Country__c, sa.Status,
+            sa.TEKCO_ServiceResource__c, sa.TEKCO_ServiceResource__r.Name, sa.TEKCO_ServiceResource__r.TEKCO_Country__c, crewAr.ServiceResource.Name, cause
+    }, ';'));
+}
+System.debug('RESULT_COUNT=' + suspects.size());
+for (String l : lines) {
+    System.debug('ROW|' + l);
+}
