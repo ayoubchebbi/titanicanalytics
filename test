@@ -1,16 +1,25 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<Package xmlns="http://soap.sforce.com/2006/04/metadata">
-    <types>
-        <members>FSCO_AvailabilityManagementRecordPage</members>
-        <name>FlexiPage</name>
-    </types>
-    <types>
-        <members>ServiceAppointment.FSCO_AvailabilityManagement__c</members>
-        <name>CustomField</name>
-    </types>
-    <types>
-        <members>ServiceAppointment-fr</members>
-        <name>CustomObjectTranslation</name>
-    </types>
-    <version>66.0</version>
-</Package>
+System.debug('RES 1 policy = ' + [SELECT Name, IsManualBundling FROM ApptBundlePolicy WHERE Name = :Label.csco_GeneralPolicyName]);
+for (ApptBundleConfig c : [SELECT Name, AddToBundleStatuses, RemoveFromBundleStatuses FROM ApptBundleConfig]) {
+    System.debug('RES 2 statuts = ' + c.AddToBundleStatuses + ' / retrait = ' + c.RemoveFromBundleStatuses);
+}
+for (PermissionSetAssignment p : [SELECT PermissionSet.Label FROM PermissionSetAssignment
+        WHERE AssigneeId = :UserInfo.getUserId()
+        AND PermissionSet.Name IN ('FSL_Admin_Permissions', 'FSL_Bundle_Permissions', 'FSL_Dispatcher_Permissions')]) {
+    System.debug('RES 3 permission = ' + p.PermissionSet.Label);
+}
+for (FSCO_BundleConfiguration__c b : [SELECT Name, TEKCO_Country__c, (SELECT Id FROM WorkTypeBundleConfigurations__r)
+        FROM FSCO_BundleConfiguration__c WHERE FSCO_IsActive__c = TRUE]) {
+    System.debug('RES 4 config ' + b.Name + ' ' + b.TEKCO_Country__c + ' : ' + b.WorkTypeBundleConfigurations__r.size() + ' work types');
+}
+System.debug('RES 5 bundles crees aujourd hui = ' + [SELECT COUNT() FROM ServiceAppointment WHERE IsBundle = TRUE AND CreatedDate = TODAY]);
+
+
+
+
+
+
+
+Long t = System.currentTimeMillis();
+try { System.debug('RES bundle=' + FSCO_BindlingHelper.createBundle(new List<Id>{ 'ID_SA_1', 'ID_SA_2' })); }
+catch (Exception e) { System.debug('RES ERREUR ' + e.getMessage()); }
+System.debug('RES duree=' + (System.currentTimeMillis() - t) / 1000 + ' s');
